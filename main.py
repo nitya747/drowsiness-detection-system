@@ -113,11 +113,11 @@ def main():
                 cnn_eye_closed = (last_cnn_eye[0] == 0 and last_cnn_eye[1] > 0.6) if isinstance(last_cnn_eye, tuple) else False
                 is_eye_closed = cnn_eye_closed or (ear < config.EAR_THRESHOLD)
                 eye_confidence = (
-                    f"{cnn_pred[1]:.2f}" if isinstance(cnn_pred, tuple) and cnn_pred[0] is not None else "n/a"
+                    f"{last_cnn_eye[1]:.2f}" if isinstance(last_cnn_eye, tuple) and last_cnn_eye[0] is not None else "n/a"
                 )
                 mar_confidence = min(1.0, mar / max(config.MAR_THRESHOLD, 1e-6))
-                if isinstance(cnn_yawn, tuple) and cnn_yawn[0] is not None:
-                    yawn_confidence_value = max(float(cnn_yawn[1]), mar_confidence)
+                if isinstance(last_cnn_yawn, tuple) and last_cnn_yawn[0] is not None:
+                    yawn_confidence_value = max(float(last_cnn_yawn[1]), mar_confidence)
                 else:
                     yawn_confidence_value = mar_confidence if mar > 0 else None
                 yawn_confidence = f"{yawn_confidence_value:.2f}" if yawn_confidence_value is not None else "n/a"
@@ -156,13 +156,13 @@ def main():
                 x_min, x_max = min(x_pts), max(x_pts)
                 y_min, y_max = min(y_pts), max(y_pts)
                 
-                bbox_color = (0, 255, 0)
-                if status == "WARNING": bbox_color = (0, 255, 255)
-                elif status == "DROWSY": bbox_color = (0, 0, 255)
-                cv2.rectangle(display_frame, (x_min, y_min), (x_max, y_max), bbox_color, 2)
+                bbox_color = dashboard.colors['AWAKE']
+                if status == "WARNING": bbox_color = dashboard.colors['WARNING']
+                elif status == "DROWSY": bbox_color = dashboard.colors['DROWSY']
+                cv2.rectangle(display_frame, (x_min, y_min), (x_max, y_max), bbox_color, 1)
                 
-                # 2. Draw Landmark Visualization (Eyes)
-                eye_color = (0, 0, 255) if is_eye_closed else (0, 255, 0)
+                # 2. Draw Landmark Visualization (Eyes Only)
+                eye_color = dashboard.colors['DROWSY'] if is_eye_closed else dashboard.colors['AWAKE']
                 display_frame = landmark_detector.draw_landmarks(display_frame, landmarks, 
                                                                  indices=FeatureCalculator.LEFT_EYE + FeatureCalculator.RIGHT_EYE,
                                                                  color=eye_color)
@@ -184,7 +184,7 @@ def main():
                     state_info['head_line'] = {
                         'start': (int(nose_tip[0]), int(nose_tip[1])),
                         'end': (int(nose_tip[0] + dx), int(nose_tip[1] + dy)),
-                        'color': (255, 0, 255),
+                        'color': bbox_color,
                     }
                 
                 # Slice 9 & 11: Alert & Record

@@ -66,6 +66,6 @@ class LandmarkDetector:
             
         for idx in indices:
             x, y = landmarks[idx]
-            cv2.circle(frame, (x, y), 2, color, -1)
+            cv2.circle(frame, (x, y), 1, color, -1)
             
         return frame
