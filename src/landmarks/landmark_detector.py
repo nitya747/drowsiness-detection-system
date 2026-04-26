@@ -1,4 +1,5 @@
 import cv2
+import time
 import mediapipe as mp
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
@@ -19,25 +20,30 @@ class LandmarkDetector:
             min_face_presence_confidence=min_tracking_confidence,
             min_tracking_confidence=min_tracking_confidence,
             output_face_blendshapes=False,
-            output_facial_transformation_matrixes=False
+            output_facial_transformation_matrixes=False,
+            running_mode=vision.RunningMode.VIDEO # Optimized for sequential frames
         )
         self.detector = vision.FaceLandmarker.create_from_options(options)
+        self.start_time = os.times().elapsed # Use for timestamping
 
     def get_landmarks(self, frame):
-        """Extract all 478 facial landmarks.
+        """Extract all 478 facial landmarks (Optimized for Video).
         
         Args:
             frame: BGR image from OpenCV
             
         Returns:
-            landmarks: NumPy array of shape (468, 2) or (478, 2) with (x, y) coordinates, or None if no face found.
+            landmarks: NumPy array with (x, y) coordinates, or None if no face found.
         """
         # Convert BGR to RGB and then to MediaPipe Image
         rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
         
-        # Detect landmarks
-        results = self.detector.detect(mp_image)
+        # Calculate timestamp in ms for VIDEO mode
+        timestamp_ms = int(time.time() * 1000)
+        
+        # Detect landmarks using video-optimized method
+        results = self.detector.detect_for_video(mp_image, timestamp_ms)
         
         if not results.face_landmarks:
             return None

@@ -43,8 +43,13 @@ def main():
     dashboard = Dashboard(config)
     recorder = EventRecorder()
     
-    # Variables for FPS calculation
+    # Variables for FPS calculation and optimization
     prev_time = time.time()
+    frame_count = 0
+    
+    # Store predictions for frame skipping
+    last_cnn_eye = (1, 1.0)  # Open
+    last_cnn_yawn = (0, 0.0) # Not yawning
     
     print("System running. Press 'q' to quit.")
     
@@ -54,6 +59,7 @@ def main():
             if not ret:
                 break
                 
+            frame_count += 1
             frame = cv2.flip(frame, 1)  # Mirror frame
             display_frame = frame.copy()
             
@@ -61,12 +67,6 @@ def main():
             current_time = time.time()
             fps = 1.0 / (current_time - prev_time + 1e-6)
             prev_time = current_time
-            
-            # Slice 1: Face Detection (optional if MediaPipe handles it, 
-            # but we use it here if needed. Since MediaPipe is robust, we'll just run landmarks)
-            # To fulfill Slice 1 explicitly:
-            # faces = face_detector.detect(frame)
-            # display_frame = face_detector.draw_faces(display_frame, faces)
             
             # Slice 2: Landmark Detection (implicitly does face detection too)
             landmarks = landmark_detector.get_landmarks(frame)
@@ -92,23 +92,25 @@ def main():
             }
             
             if landmarks is not None:
-                # Slice 3 & 6: Feature Extraction
+                # Slice 3 & 6: Feature Extraction (Run every frame - extremely cheap)
                 ear = FeatureCalculator.get_avg_ear(landmarks)
                 mar = FeatureCalculator.calculate_mar(landmarks)
                 
-                # Slice 4: CNN Classification
-                cnn_pred = eye_classifier.predict(frame, landmarks, FeatureCalculator.LEFT_EYE)
-                cnn_yawn = yawn_classifier.predict(frame, landmarks, FeatureCalculator.MOUTH_VERTICAL + FeatureCalculator.MOUTH_HORIZONTAL)
+                # Slice 4: CNN Classification (RUN EVERY 3RD FRAME TO SAVE CPU)
+                # Geometric Ear/Mar provide fallback in between
+                if frame_count % 3 == 0:
+                    last_cnn_eye = eye_classifier.predict(frame, landmarks, FeatureCalculator.LEFT_EYE)
+                    last_cnn_yawn = yawn_classifier.predict(frame, landmarks, FeatureCalculator.MOUTH_VERTICAL + FeatureCalculator.MOUTH_HORIZONTAL)
                 
                 # Slice 7: Head Pose
                 pitch, yaw, roll, direction, head_pose_debug = head_pose_est.estimate_pose(landmarks)
                 
                 # Slice 8: Decision Engine
-                score = decision_engine.update(ear, mar, cnn_pred, cnn_yawn, direction)
+                score = decision_engine.update(ear, mar, last_cnn_eye, last_cnn_yawn, direction)
                 status = decision_engine.get_status()
                 
                 # Update state using hybrid logic (matches DecisionEngine)
-                cnn_eye_closed = (cnn_pred[0] == 0 and cnn_pred[1] > 0.6) if isinstance(cnn_pred, tuple) else False
+                cnn_eye_closed = (last_cnn_eye[0] == 0 and last_cnn_eye[1] > 0.6) if isinstance(last_cnn_eye, tuple) else False
                 is_eye_closed = cnn_eye_closed or (ear < config.EAR_THRESHOLD)
                 eye_confidence = (
                     f"{cnn_pred[1]:.2f}" if isinstance(cnn_pred, tuple) and cnn_pred[0] is not None else "n/a"
