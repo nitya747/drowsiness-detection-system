@@ -19,10 +19,18 @@ class Dashboard:
         }
 
     def create_transparent_overlay(self, frame, x, y, w, h, color, alpha=0.6):
-        """Creates a semi-transparent rectangle over the frame."""
-        overlay = frame.copy()
-        cv2.rectangle(overlay, (x, y), (x + w, y + h), color, -1)
-        return cv2.addWeighted(overlay, alpha, frame, 1 - alpha, 0)
+        """Creates a semi-transparent rectangle over the frame (Optimized)."""
+        # Ensure coordinates are within frame
+        H, W = frame.shape[:2]
+        x1, y1 = max(0, x), max(0, y)
+        x2, y2 = min(W, x + w), min(H, y + h)
+        
+        # Only copy and process the ROI area for much better performance
+        roi = frame[y1:y2, x1:x2]
+        overlay = roi.copy()
+        cv2.rectangle(overlay, (0, 0), (x2-x1, y2-y1), color, -1)
+        cv2.addWeighted(overlay, alpha, roi, 1 - alpha, 0, dst=roi)
+        return frame
         
     def draw_progress_bar(self, frame, x, y, w, h, percentage, color):
         """Draws a horizontal progress bar."""
