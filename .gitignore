@@ -1,0 +1,21 @@
+# Virtual Environment
+.venv/
+venv/
+ENV/
+
+# Python Cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Models (Keep if they are small enough for GitHub, otherwise use LFS)
+# models/*.h5
+
+# Local temporary files
+test_output.txt
+*.log
+
+# IDE files
+.vscode/
+.idea/
