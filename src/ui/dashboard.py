@@ -40,7 +40,7 @@ class Dashboard:
         """Draw the detailed HUD overlay according to the specification."""
         self.frame_count += 1
         H, W = frame.shape[:2]
-        panel_w = 260
+        panel_w = 360
         
         # Unpack state info
         status = state_info.get('status', 'AWAKE')
@@ -49,6 +49,7 @@ class Dashboard:
         recording = state_info.get('recording', False)
         is_eye_closed = state_info.get('is_eye_closed', False)
         head_pose = state_info.get('head_pose', 'N/A')
+        head_pose_debug = state_info.get('head_pose_debug')
         fps = state_info.get('fps', 0.0)
         
         # Determine theme color
@@ -111,6 +112,24 @@ class Dashboard:
         render_metric("BLINK CNT :", state_info.get('blinks', 0))
         render_metric("BLINK RATE:", f"{state_info.get('bpm', 0):.1f} bpm")
         render_metric("FPS       :", f"{fps:.1f}")
+
+        if head_pose_debug:
+            text_y += 10
+            cv2.line(frame, (10, text_y - 10), (panel_w - 10, text_y - 10), (100, 100, 100), 1)
+
+            def fmt_triplet(values):
+                if not values:
+                    return "n/a"
+                return f"{values[0]:.1f},{values[1]:.1f},{values[2]:.1f}"
+
+            render_metric("RAW P/Y/R :", fmt_triplet(head_pose_debug.get('raw')))
+            render_metric("SMTH P/Y/R:", fmt_triplet(head_pose_debug.get('smoothed')))
+            render_metric("BASE P/Y/R:", fmt_triplet(head_pose_debug.get('baseline')))
+            render_metric("CORR P/Y/R:", fmt_triplet(head_pose_debug.get('corrected')))
+            render_metric(
+                "CALIBRATE :",
+                f"{head_pose_debug.get('calibration_frames', 0)}/{head_pose_debug.get('calibration_target', 0)}",
+            )
         
         # --- 4.6 System Status Indicators ---
         text_y += 20

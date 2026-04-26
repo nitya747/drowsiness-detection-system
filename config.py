@@ -11,6 +11,10 @@ WEBCAM_INDEX = 0
 FRAME_WIDTH = 640
 FRAME_HEIGHT = 480
 
+# Debugging
+HEAD_POSE_DEBUG = True
+HEAD_POSE_DEBUG_LOG_INTERVAL = 20
+
 # Paths
 EYE_MODEL_PATH = "models/eye_cnn.h5"
 YAWN_MODEL_PATH = "models/yawn_cnn.h5"

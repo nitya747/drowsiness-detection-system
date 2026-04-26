@@ -77,6 +77,7 @@ def main():
                 'ear': 0.0,
                 'mar': 0.0,
                 'head_pose': "Unknown",
+                'head_pose_debug': None,
                 'score': decision_engine.score,
                 'status': decision_engine.get_status(),
                 'blinks': decision_engine.blinks,
@@ -95,7 +96,7 @@ def main():
                 cnn_yawn = yawn_classifier.predict(frame, landmarks, FeatureCalculator.MOUTH_VERTICAL + FeatureCalculator.MOUTH_HORIZONTAL)
                 
                 # Slice 7: Head Pose
-                pitch, yaw, roll, direction = head_pose_est.estimate_pose(landmarks)
+                pitch, yaw, roll, direction, head_pose_debug = head_pose_est.estimate_pose(landmarks)
                 
                 # Slice 8: Decision Engine
                 score = decision_engine.update(ear, mar, cnn_pred, cnn_yawn, direction)
@@ -108,11 +109,25 @@ def main():
                 state_info['ear'] = ear
                 state_info['mar'] = mar
                 state_info['head_pose'] = direction
+                state_info['head_pose_debug'] = head_pose_debug
                 state_info['score'] = score
                 state_info['status'] = status
                 state_info['blinks'] = decision_engine.blinks
                 state_info['bpm'] = decision_engine.get_bpm()
                 state_info['is_eye_closed'] = is_eye_closed
+
+                if config.HEAD_POSE_DEBUG and fps > 0 and dashboard.frame_count % config.HEAD_POSE_DEBUG_LOG_INTERVAL == 0:
+                    raw_vals = head_pose_debug.get('raw') or [0.0, 0.0, 0.0]
+                    corrected_vals = head_pose_debug.get('corrected') or [0.0, 0.0, 0.0]
+                    baseline_vals = head_pose_debug.get('baseline') or [0.0, 0.0, 0.0]
+                    print(
+                        "HEAD_POSE",
+                        f"dir={direction}",
+                        f"raw=({raw_vals[0]:.1f},{raw_vals[1]:.1f},{raw_vals[2]:.1f})",
+                        f"corrected=({corrected_vals[0]:.1f},{corrected_vals[1]:.1f},{corrected_vals[2]:.1f})",
+                        f"baseline=({baseline_vals[0]:.1f},{baseline_vals[1]:.1f},{baseline_vals[2]:.1f})",
+                        f"cal={head_pose_debug.get('calibration_frames', 0)}/{head_pose_debug.get('calibration_target', 0)}",
+                    )
                 
                 # Draw indicators
                 # 1. Face Bounding Box
@@ -139,8 +154,8 @@ def main():
                 dx, dy = 0, 0
                 if direction == "Left": dx = -line_len
                 elif direction == "Right": dx = line_len
-                elif direction == "Down": dy = line_len
-                elif direction == "Up": dy = -line_len
+                elif direction == "Down": dy = -line_len
+                elif direction == "Up": dy = line_len
                 if direction != "Forward" and direction != "Unknown":
                     cv2.line(display_frame, nose_tip, (nose_tip[0] + dx, nose_tip[1] + dy), (255, 0, 255), 2)
                 
@@ -156,6 +171,7 @@ def main():
             else:
                 # If no face, gradually reduce penalties or handle gracefully
                 alerter.stop_alarm()
+                state_info['head_pose_debug'] = head_pose_est._make_debug_payload(has_face=False)
                 
             # Recording
             if recorder.recording:

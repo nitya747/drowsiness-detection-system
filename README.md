@@ -27,7 +27,7 @@ Instead of relying entirely on heavy Neural Networks computing every pixel, the 
 ### D. OpenCV SolvePnP (Head Pose Estimation)
 - **Role:** Computes where the driver is looking (Forward, Left, Right, Down, Up).
 - **Implementation:** Projects 6 core 2D landmarks against an algorithmic 3D skull matrix mathematically using `cv2.solvePnP()`. 
-- **Optimizations Added:** Because non-calibrated webcams create severe angle offsets, the model includes a **Dynamic Auto-Calibration Baseline**. It captures the user's natural resting state in the first 20 frames and applies an Exponential Moving Average (EMA) mathematical filter to completely stabilize jitter in the Yaw/Pitch/Roll vectors.
+- **Optimizations Added:** Because non-calibrated webcams create severe angle offsets, the model includes a **Dynamic Auto-Calibration Baseline**. It captures the user's natural resting state in the first 20 frames, uses circular-angle calibration to avoid `-180/180` wraparound drift, resets calibration cleanly after face loss, and applies an Exponential Moving Average (EMA) filter to stabilize the Yaw/Pitch/Roll vectors.
 
 ---
 
@@ -52,3 +52,22 @@ The combined score pushes the condition state cleanly from `AWAKE` -> `WARNING` 
 For a developer looking to expand the project:
 1. **CNN Training:** Download the *MRL Eye Dataset*, train the `EyeClassifier`, and export it as `models/eye_cnn.h5` to activate the true robust Hybrid Logic in the pipeline.
 2. **Infrared Tracking:** Adapt the camera capturing mechanism for Night Vision/Infrared cameras for nighttime trucking environments.
+
+---
+
+## 6. Head Pose Debugging
+
+The HUD can display internal head-pose values to help debug tracking and classification issues. This is controlled from `config.py`:
+
+- `HEAD_POSE_DEBUG = True` enables the on-screen debug block and periodic terminal logging.
+- `HEAD_POSE_DEBUG_LOG_INTERVAL = 20` controls how often compact `HEAD_POSE ...` logs are printed.
+
+When enabled, the dashboard shows:
+
+- `RAW P/Y/R`: direct Euler values from the pose decomposition
+- `SMTH P/Y/R`: smoothed pose values after EMA stabilization
+- `BASE P/Y/R`: the current forward-facing calibration baseline
+- `CORR P/Y/R`: corrected values used for direction classification
+- `CALIBRATE`: warm-up progress for the baseline
+
+This makes it easier to tell whether a head-pose issue comes from landmark tracking, smoothing, calibration, or the final `Forward`/`Up`/`Down`/`Left`/`Right` thresholds.

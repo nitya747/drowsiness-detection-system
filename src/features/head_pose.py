@@ -33,7 +33,57 @@ class HeadPoseEstimator:
         self.smoothed_angles = None
         self.baseline_angles = None
         self.alpha = 0.15 # Strong smoothing
+        self.calibration_frames = 20
+        self.calibration_sin_sum = np.zeros(3, dtype="double")
+        self.calibration_cos_sum = np.zeros(3, dtype="double")
         self.frames_calibrated = 0
+
+    @staticmethod
+    def _normalize_angles(angles):
+        """Map Euler angles into [-180, 180) for stable comparisons."""
+        angles = np.asarray(angles, dtype="double")
+        return (angles + 180.0) % 360.0 - 180.0
+
+    def _blend_angles(self, previous_angles, current_angles):
+        """EMA blend using the shortest path on the angle circle."""
+        previous_angles = self._normalize_angles(previous_angles)
+        current_angles = self._normalize_angles(current_angles)
+        delta = self._normalize_angles(current_angles - previous_angles)
+        return self._normalize_angles(previous_angles + self.alpha * delta)
+
+    def _update_baseline(self, angles):
+        """Maintain a circular mean so wraparound does not corrupt calibration."""
+        radians = np.deg2rad(self._normalize_angles(angles))
+        self.calibration_sin_sum += np.sin(radians)
+        self.calibration_cos_sum += np.cos(radians)
+        mean_radians = np.arctan2(self.calibration_sin_sum, self.calibration_cos_sum)
+        self.baseline_angles = self._normalize_angles(np.rad2deg(mean_radians))
+
+    def _reset_tracking_state(self):
+        """Drop smoothing and baseline so reacquired faces recalibrate cleanly."""
+        self.smoothed_angles = None
+        self.baseline_angles = None
+        self.calibration_sin_sum = np.zeros(3, dtype="double")
+        self.calibration_cos_sum = np.zeros(3, dtype="double")
+        self.frames_calibrated = 0
+
+    def _make_debug_payload(self, raw_angles=None, corrected_angles=None, has_face=True):
+        """Return live pose internals to help debug tracking and classification issues."""
+        def to_list(values):
+            if values is None:
+                return None
+            normalized = self._normalize_angles(values)
+            return [float(v) for v in normalized]
+
+        return {
+            "has_face": has_face,
+            "raw": to_list(raw_angles),
+            "smoothed": to_list(self.smoothed_angles),
+            "baseline": to_list(self.baseline_angles),
+            "corrected": to_list(corrected_angles),
+            "calibration_frames": int(self.frames_calibrated),
+            "calibration_target": int(self.calibration_frames),
+        }
 
     def estimate_pose(self, landmarks):
         """Estimate head pose using SolvePnP and baseline calibration.
@@ -43,8 +93,8 @@ class HeadPoseEstimator:
             head_direction (string)
         """
         if landmarks is None:
-            self.smoothed_angles = None # Reset when face is lost
-            return 0, 0, 0, "Unknown"
+            self._reset_tracking_state()
+            return 0, 0, 0, "Unknown", self._make_debug_payload(has_face=False)
 
         # Extract 2D points
         image_points = np.array([landmarks[idx] for idx in self.landmark_indices], dtype="double")
@@ -55,7 +105,7 @@ class HeadPoseEstimator:
         )
         
         if not success:
-            return 0, 0, 0, "Unknown"
+            return 0, 0, 0, "Unknown", self._make_debug_payload(has_face=True)
             
         # Convert rotation vector to rotation matrix
         rotation_matrix, _ = cv2.Rodrigues(rotation_vector)
@@ -65,21 +115,21 @@ class HeadPoseEstimator:
         _, _, _, _, _, _, euler_angles = cv2.decomposeProjectionMatrix(proj_matrix)
         
         raw_pitch, raw_yaw, raw_roll = euler_angles.flatten()
-        current_angles = np.array([raw_pitch, raw_yaw, raw_roll])
+        current_angles = self._normalize_angles(np.array([raw_pitch, raw_yaw, raw_roll]))
 
         # Apply Exponential Smoothing to eliminate jitter
         if self.smoothed_angles is None:
             self.smoothed_angles = current_angles
         else:
-            self.smoothed_angles = self.alpha * current_angles + (1 - self.alpha) * self.smoothed_angles
+            self.smoothed_angles = self._blend_angles(self.smoothed_angles, current_angles)
             
-        # Calibration: Assume the driver looks roughly forward during the first 20 frames
-        if self.frames_calibrated < 20:
-            self.baseline_angles = self.smoothed_angles.copy()
+        # Calibration: average the warm-up window instead of pinning to the last sample.
+        if self.frames_calibrated < self.calibration_frames:
             self.frames_calibrated += 1
+            self._update_baseline(self.smoothed_angles)
             
         # Apply baseline correction so 'Forward' is mathematically (0,0,0)
-        corrected_angles = self.smoothed_angles - self.baseline_angles
+        corrected_angles = self._normalize_angles(self.smoothed_angles - self.baseline_angles)
         pitch, yaw, roll = corrected_angles
 
         # Determine direction based on smoothed and corrected yaw and pitch
@@ -93,8 +143,14 @@ class HeadPoseEstimator:
         elif yaw > yaw_threshold:
             direction = "Left"
         elif pitch < -pitch_threshold:
-            direction = "Down"
-        elif pitch > pitch_threshold:
             direction = "Up"
+        elif pitch > pitch_threshold:
+            direction = "Down"
             
-        return float(pitch), float(yaw), float(roll), direction
+        return (
+            float(pitch),
+            float(yaw),
+            float(roll),
+            direction,
+            self._make_debug_payload(raw_angles=current_angles, corrected_angles=corrected_angles, has_face=True),
+        )

@@ -15,6 +15,7 @@ __pycache__/
 # Local temporary files
 test_output.txt
 *.log
+data/processed/*.avi
 
 # IDE files
 .vscode/
