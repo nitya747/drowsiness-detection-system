@@ -67,7 +67,34 @@ class HeadPoseEstimator:
         self.calibration_cos_sum = np.zeros(3, dtype="double")
         self.frames_calibrated = 0
 
-    def _make_debug_payload(self, raw_angles=None, corrected_angles=None, has_face=True):
+    @staticmethod
+    def _horizontal_turn_score(landmarks):
+        """Estimate left/right turn from anatomical landmark distances.
+
+        Negative values indicate looking left, positive values indicate looking right.
+        """
+        nose_tip = np.asarray(landmarks[1], dtype="double")
+        left_outer_eye = np.asarray(landmarks[263], dtype="double")
+        right_outer_eye = np.asarray(landmarks[33], dtype="double")
+
+        left_distance = np.linalg.norm(nose_tip - left_outer_eye)
+        right_distance = np.linalg.norm(nose_tip - right_outer_eye)
+        eye_span = np.linalg.norm(left_outer_eye - right_outer_eye)
+
+        if eye_span == 0:
+            return 0.0
+
+        return float((left_distance - right_distance) / eye_span)
+
+    def _make_debug_payload(
+        self,
+        raw_angles=None,
+        corrected_angles=None,
+        has_face=True,
+        horizontal_score=None,
+        horizontal_direction="Forward",
+        vertical_direction="Forward",
+    ):
         """Return live pose internals to help debug tracking and classification issues."""
         def to_list(values):
             if values is None:
@@ -83,6 +110,9 @@ class HeadPoseEstimator:
             "corrected": to_list(corrected_angles),
             "calibration_frames": int(self.frames_calibrated),
             "calibration_target": int(self.calibration_frames),
+            "horizontal_score": None if horizontal_score is None else float(horizontal_score),
+            "horizontal_direction": horizontal_direction,
+            "vertical_direction": vertical_direction,
         }
 
     def estimate_pose(self, landmarks):
@@ -131,26 +161,39 @@ class HeadPoseEstimator:
         # Apply baseline correction so 'Forward' is mathematically (0,0,0)
         corrected_angles = self._normalize_angles(self.smoothed_angles - self.baseline_angles)
         pitch, yaw, roll = corrected_angles
+        horizontal_score = self._horizontal_turn_score(landmarks)
 
-        # Determine direction based on smoothed and corrected yaw and pitch
-        direction = "Forward"
-        
+        # Determine horizontal and vertical direction independently.
         yaw_threshold = 20
         pitch_threshold = 20
-        
-        if yaw < -yaw_threshold:
-            direction = "Right"  # Flipped mapping logic for standard webcam mirroring
-        elif yaw > yaw_threshold:
-            direction = "Left"
-        elif pitch < -pitch_threshold:
-            direction = "Up"
+        horizontal_threshold = 0.12
+
+        horizontal_direction = "Forward"
+        vertical_direction = "Forward"
+
+        if yaw < -yaw_threshold or horizontal_score > horizontal_threshold:
+            horizontal_direction = "Right"  # Flipped mapping logic for standard webcam mirroring
+        elif yaw > yaw_threshold or horizontal_score < -horizontal_threshold:
+            horizontal_direction = "Left"
+
+        if pitch < -pitch_threshold:
+            vertical_direction = "Up"
         elif pitch > pitch_threshold:
-            direction = "Down"
+            vertical_direction = "Down"
+
+        direction = f"{vertical_direction}, {horizontal_direction}"
             
         return (
             float(pitch),
             float(yaw),
             float(roll),
             direction,
-            self._make_debug_payload(raw_angles=current_angles, corrected_angles=corrected_angles, has_face=True),
+            self._make_debug_payload(
+                raw_angles=current_angles,
+                corrected_angles=corrected_angles,
+                has_face=True,
+                horizontal_score=horizontal_score,
+                horizontal_direction=horizontal_direction,
+                vertical_direction=vertical_direction,
+            ),
         )

@@ -76,8 +76,13 @@ def main():
                 'fps': fps,
                 'ear': 0.0,
                 'mar': 0.0,
-                'head_pose': "Unknown",
+                'eye_confidence': "n/a",
+                'yawn_confidence': "n/a",
+                'head_pose': "Unknown, Unknown",
+                'horizontal_head_pose': "Unknown",
+                'vertical_head_pose': "Unknown",
                 'head_pose_debug': None,
+                'head_line': None,
                 'score': decision_engine.score,
                 'status': decision_engine.get_status(),
                 'blinks': decision_engine.blinks,
@@ -105,10 +110,23 @@ def main():
                 # Update state using hybrid logic (matches DecisionEngine)
                 cnn_eye_closed = (cnn_pred[0] == 0 and cnn_pred[1] > 0.6) if isinstance(cnn_pred, tuple) else False
                 is_eye_closed = cnn_eye_closed or (ear < config.EAR_THRESHOLD)
+                eye_confidence = (
+                    f"{cnn_pred[1]:.2f}" if isinstance(cnn_pred, tuple) and cnn_pred[0] is not None else "n/a"
+                )
+                mar_confidence = min(1.0, mar / max(config.MAR_THRESHOLD, 1e-6))
+                if isinstance(cnn_yawn, tuple) and cnn_yawn[0] is not None:
+                    yawn_confidence_value = max(float(cnn_yawn[1]), mar_confidence)
+                else:
+                    yawn_confidence_value = mar_confidence if mar > 0 else None
+                yawn_confidence = f"{yawn_confidence_value:.2f}" if yawn_confidence_value is not None else "n/a"
                 
                 state_info['ear'] = ear
                 state_info['mar'] = mar
+                state_info['eye_confidence'] = eye_confidence
+                state_info['yawn_confidence'] = yawn_confidence
                 state_info['head_pose'] = direction
+                state_info['horizontal_head_pose'] = head_pose_debug.get('horizontal_direction', "Forward")
+                state_info['vertical_head_pose'] = head_pose_debug.get('vertical_direction', "Forward")
                 state_info['head_pose_debug'] = head_pose_debug
                 state_info['score'] = score
                 state_info['status'] = status
@@ -152,12 +170,20 @@ def main():
                 line_len = 50
                 # direction offset mapping
                 dx, dy = 0, 0
-                if direction == "Left": dx = -line_len
-                elif direction == "Right": dx = line_len
-                elif direction == "Down": dy = -line_len
-                elif direction == "Up": dy = line_len
-                if direction != "Forward" and direction != "Unknown":
-                    cv2.line(display_frame, nose_tip, (nose_tip[0] + dx, nose_tip[1] + dy), (255, 0, 255), 2)
+                horizontal_direction = head_pose_debug.get('horizontal_direction', "Forward")
+                vertical_direction = head_pose_debug.get('vertical_direction', "Forward")
+
+                if horizontal_direction == "Left": dx = -line_len
+                elif horizontal_direction == "Right": dx = line_len
+                if vertical_direction == "Down": dy = -line_len
+                elif vertical_direction == "Up": dy = line_len
+
+                if horizontal_direction != "Forward" or vertical_direction != "Forward":
+                    state_info['head_line'] = {
+                        'start': (int(nose_tip[0]), int(nose_tip[1])),
+                        'end': (int(nose_tip[0] + dx), int(nose_tip[1] + dy)),
+                        'color': (255, 0, 255),
+                    }
                 
                 # Slice 9 & 11: Alert & Record
                 if status == "DROWSY":

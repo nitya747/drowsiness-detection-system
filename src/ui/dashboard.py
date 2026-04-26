@@ -18,6 +18,13 @@ class Dashboard:
             'DROWSY': (0, 0, 255),
         }
 
+    def _required_canvas_height(self, state_info):
+        """Estimate HUD height and extend the output canvas when debug text would overflow."""
+        metric_rows = 9  # EAR, MAR, eye conf, yawn conf, blink count, blink rate, FPS, horiz, vert
+        debug_rows = 6 if state_info.get('head_pose_debug') else 0
+        base_height = 355
+        return base_height + (metric_rows + debug_rows) * 25 + 40
+
     def create_transparent_overlay(self, frame, x, y, w, h, color, alpha=0.6):
         """Creates a semi-transparent rectangle over the frame."""
         overlay = frame.copy()
@@ -39,8 +46,19 @@ class Dashboard:
     def draw(self, frame, state_info):
         """Draw the detailed HUD overlay according to the specification."""
         self.frame_count += 1
-        H, W = frame.shape[:2]
+        camera_h, camera_w = frame.shape[:2]
+        required_h = self._required_canvas_height(state_info)
         panel_w = 360
+        canvas_h = max(camera_h, required_h)
+        canvas_w = camera_w + panel_w
+
+        canvas = np.zeros((canvas_h, canvas_w, 3), dtype=frame.dtype)
+        canvas[:camera_h, panel_w:panel_w + camera_w] = frame
+        frame = canvas
+
+        H = frame.shape[0]
+        W = frame.shape[1]
+        video_x_offset = panel_w
         
         # Unpack state info
         status = state_info.get('status', 'AWAKE')
@@ -49,6 +67,8 @@ class Dashboard:
         recording = state_info.get('recording', False)
         is_eye_closed = state_info.get('is_eye_closed', False)
         head_pose = state_info.get('head_pose', 'N/A')
+        horizontal_head_pose = state_info.get('horizontal_head_pose', 'N/A')
+        vertical_head_pose = state_info.get('vertical_head_pose', 'N/A')
         head_pose_debug = state_info.get('head_pose_debug')
         fps = state_info.get('fps', 0.0)
         
@@ -109,9 +129,13 @@ class Dashboard:
             
         render_metric("EAR INDEX :", f"{state_info.get('ear', 0):.2f}")
         render_metric("MAR INDEX :", f"{state_info.get('mar', 0):.2f}")
+        render_metric("EYE CONF  :", state_info.get('eye_confidence', "n/a"))
+        render_metric("YAWN CONF :", state_info.get('yawn_confidence', "n/a"))
         render_metric("BLINK CNT :", state_info.get('blinks', 0))
         render_metric("BLINK RATE:", f"{state_info.get('bpm', 0):.1f} bpm")
         render_metric("FPS       :", f"{fps:.1f}")
+        render_metric("HORIZONTAL:", horizontal_head_pose)
+        render_metric("VERTICAL  :", vertical_head_pose)
 
         if head_pose_debug:
             text_y += 10
@@ -122,10 +146,16 @@ class Dashboard:
                     return "n/a"
                 return f"{values[0]:.1f},{values[1]:.1f},{values[2]:.1f}"
 
+            def fmt_scalar(value):
+                if value is None:
+                    return "n/a"
+                return f"{value:.2f}"
+
             render_metric("RAW P/Y/R :", fmt_triplet(head_pose_debug.get('raw')))
             render_metric("SMTH P/Y/R:", fmt_triplet(head_pose_debug.get('smoothed')))
             render_metric("BASE P/Y/R:", fmt_triplet(head_pose_debug.get('baseline')))
             render_metric("CORR P/Y/R:", fmt_triplet(head_pose_debug.get('corrected')))
+            render_metric("HORIZ TURN:", fmt_scalar(head_pose_debug.get('horizontal_score')))
             render_metric(
                 "CALIBRATE :",
                 f"{head_pose_debug.get('calibration_frames', 0)}/{head_pose_debug.get('calibration_target', 0)}",
@@ -143,8 +173,8 @@ class Dashboard:
         if recording:
             # Blink REC
             if self.frame_count % 20 < 10:
-                cv2.circle(frame, (panel_w + 30, 30), 8, (0, 0, 255), -1)
-                cv2.putText(frame, "REC", (panel_w + 45, 36), self.font, 0.6, (0, 0, 255), 2)
+                cv2.circle(frame, (video_x_offset + 30, 30), 8, (0, 0, 255), -1)
+                cv2.putText(frame, "REC", (video_x_offset + 45, 36), self.font, 0.6, (0, 0, 255), 2)
                 
         # Optional Alert Flashing Overlay Center Screen
         if status == "DROWSY" and face_detected:
@@ -165,13 +195,13 @@ class Dashboard:
                     
                 t_size2 = cv2.getTextSize(alert_text2, self.font, font_scale, thickness)[0]
                 
-                center_x = panel_w + (W - panel_w) // 2
+                center_x = video_x_offset + camera_w // 2
                 
                 # Draw text with 1px black outline for better contrast
                 x1 = center_x - t_size1[0]//2
-                y1 = H//2 - 20
+                y1 = camera_h//2 - 20
                 x2 = center_x - t_size2[0]//2
-                y2 = H//2 + 30
+                y2 = camera_h//2 + 30
                 
                 # Outline (Shadow)
                 cv2.putText(frame, alert_text1, (x1+1, y1+1), self.font, font_scale, (0, 0, 0), thickness+1)
@@ -180,5 +210,15 @@ class Dashboard:
                 # Main text
                 cv2.putText(frame, alert_text1, (x1, y1), self.font, font_scale, (0, 0, 255), thickness)
                 cv2.putText(frame, alert_text2, (x2, y2), self.font, font_scale, (0, 0, 255), thickness)
+
+        head_line = state_info.get('head_line')
+        if head_line:
+            start_x, start_y = head_line["start"]
+            end_x, end_y = head_line["end"]
+            start_x += video_x_offset
+            end_x += video_x_offset
+            color = head_line.get("color", (255, 0, 255))
+            cv2.line(frame, (start_x, start_y), (end_x, end_y), color, 2)
+            cv2.circle(frame, (end_x, end_y), 4, color, -1)
                 
         return frame
