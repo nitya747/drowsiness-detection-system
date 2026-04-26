@@ -175,8 +175,8 @@ def main():
 
                 if horizontal_direction == "Left": dx = -line_len
                 elif horizontal_direction == "Right": dx = line_len
-                if vertical_direction == "Down": dy = -line_len
-                elif vertical_direction == "Up": dy = line_len
+                if vertical_direction == "Down": dy = line_len
+                elif vertical_direction == "Up": dy = -line_len
 
                 if horizontal_direction != "Forward" or vertical_direction != "Forward":
                     state_info['head_line'] = {

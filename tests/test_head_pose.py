@@ -168,7 +168,7 @@ class HeadPoseEstimatorTests(unittest.TestCase):
             _, _, _, direction, debug = estimator.estimate_pose(left_turn_landmarks)
 
         self.assertEqual(direction, "Forward, Left")
-        self.assertLess(debug["horizontal_score"], -0.12)
+        self.assertGreater(debug["horizontal_score"], 0.12)
 
     def test_horizontal_landmark_score_can_trigger_right_when_yaw_is_small(self):
         estimator = HeadPoseEstimator((480, 640))
@@ -192,7 +192,31 @@ class HeadPoseEstimatorTests(unittest.TestCase):
             _, _, _, direction, debug = estimator.estimate_pose(right_turn_landmarks)
 
         self.assertEqual(direction, "Forward, Right")
-        self.assertGreater(debug["horizontal_score"], 0.12)
+        self.assertLess(debug["horizontal_score"], -0.12)
+
+    def test_yaw_precedence_overrides_conflicting_horizontal_fallback(self):
+        estimator = HeadPoseEstimator((480, 640))
+        estimator.alpha = 1.0
+        estimator.smoothed_angles = np.array([0.0, 0.0, 0.0])
+        estimator.baseline_angles = np.array([0.0, 0.0, 0.0])
+        estimator.frames_calibrated = estimator.calibration_frames
+
+        conflicting_landmarks = list(self.landmarks)
+        conflicting_landmarks[1] = (32, 50)  # Would suggest right via horizontal score
+
+        with patch(
+            "src.features.head_pose.cv2.solvePnP",
+            return_value=(True, np.zeros((3, 1)), np.zeros((3, 1))),
+        ), \
+             patch("src.features.head_pose.cv2.Rodrigues", return_value=(np.eye(3), None)), \
+             patch(
+                 "src.features.head_pose.cv2.decomposeProjectionMatrix",
+                 return_value=(None, None, None, None, None, None, np.array([[0.0], [18.0], [0.0]])),
+             ):
+            _, _, _, direction, debug = estimator.estimate_pose(conflicting_landmarks)
+
+        self.assertEqual(direction, "Forward, Left")
+        self.assertLess(debug["horizontal_score"], -0.12)
 
 
 if __name__ == "__main__":

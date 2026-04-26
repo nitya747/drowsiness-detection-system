@@ -71,7 +71,7 @@ class HeadPoseEstimator:
     def _horizontal_turn_score(landmarks):
         """Estimate left/right turn from anatomical landmark distances.
 
-        Negative values indicate looking left, positive values indicate looking right.
+        Positive values indicate looking left, negative values indicate looking right.
         """
         nose_tip = np.asarray(landmarks[1], dtype="double")
         left_outer_eye = np.asarray(landmarks[263], dtype="double")
@@ -84,7 +84,7 @@ class HeadPoseEstimator:
         if eye_span == 0:
             return 0.0
 
-        return float((left_distance - right_distance) / eye_span)
+        return float((right_distance - left_distance) / eye_span)
 
     def _make_debug_payload(
         self,
@@ -164,16 +164,20 @@ class HeadPoseEstimator:
         horizontal_score = self._horizontal_turn_score(landmarks)
 
         # Determine horizontal and vertical direction independently.
-        yaw_threshold = 20
+        yaw_threshold = 15
         pitch_threshold = 20
         horizontal_threshold = 0.12
 
         horizontal_direction = "Forward"
         vertical_direction = "Forward"
 
-        if yaw < -yaw_threshold or horizontal_score > horizontal_threshold:
+        if yaw < -yaw_threshold:
             horizontal_direction = "Right"  # Flipped mapping logic for standard webcam mirroring
-        elif yaw > yaw_threshold or horizontal_score < -horizontal_threshold:
+        elif yaw > yaw_threshold:
+            horizontal_direction = "Left"
+        elif horizontal_score < -horizontal_threshold:
+            horizontal_direction = "Right"
+        elif horizontal_score > horizontal_threshold:
             horizontal_direction = "Left"
 
         if pitch < -pitch_threshold:

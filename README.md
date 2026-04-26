@@ -65,10 +65,13 @@ The HUD can display internal head-pose values to help debug tracking and classif
 
 When enabled, the dashboard shows:
 
+- `HEAD DIR`: combined vertical and horizontal pose label (for example `Forward, Left`)
+- `HORIZONTAL` and `VERTICAL`: the two pose axes shown independently
 - `RAW P/Y/R`: direct Euler values from the pose decomposition
 - `SMTH P/Y/R`: smoothed pose values after EMA stabilization
 - `BASE P/Y/R`: the current forward-facing calibration baseline
 - `CORR P/Y/R`: corrected values used for direction classification
+- `HORIZ TURN`: landmark-based horizontal fallback score used when yaw is weak
 - `CALIBRATE`: warm-up progress for the baseline
 
 This makes it easier to tell whether a head-pose issue comes from landmark tracking, smoothing, calibration, or the final `Forward`/`Up`/`Down`/`Left`/`Right` thresholds.
