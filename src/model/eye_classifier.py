@@ -85,9 +85,10 @@ class EyeClassifier:
         
         try:
             processed_eye = self.preprocess_eye(eye_roi)
-            prediction = self.model.predict(processed_eye, verbose=0)
+            # Use __call__ instead of predict for much faster single-inference performance
+            prediction = self.model(processed_eye, training=False).numpy()
             class_idx = np.argmax(prediction[0])
-            confidence = prediction[0][class_idx]
+            confidence = float(prediction[0][class_idx])
             # return 1 for open, 0 for closed and confidence
             return class_idx, confidence
         except:

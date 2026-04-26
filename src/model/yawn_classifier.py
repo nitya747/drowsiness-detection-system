@@ -92,7 +92,8 @@ class YawnClassifier:
         
         try:
             processed_mouth = self.preprocess_mouth(mouth_roi)
-            prediction = self.model.predict(processed_mouth, verbose=0)
+            # Use __call__ instead of predict for much faster single-inference performance
+            prediction = self.model(processed_mouth, training=False).numpy()
             
             # Sigmoid output: single value [probability]
             confidence = float(prediction[0][0])
