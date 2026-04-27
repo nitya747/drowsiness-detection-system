@@ -90,7 +90,7 @@ class DecisionEngine:
             self.yawn_frames = max(0, self.yawn_frames - 2)
             
         # Track head pose
-        if head_direction in ["Left", "Right", "Down", "Up"]:
+        if head_direction in ["Down", "Up"]:
             self.distracted_frames += 1
         else:
             # Recover distraction rapidly (decay by 3 frames)

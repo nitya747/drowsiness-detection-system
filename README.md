@@ -25,7 +25,7 @@ Instead of relying entirely on heavy Neural Networks computing every pixel, the 
 2. **Mouth Aspect Ratio (MAR):** Computes lip separation. In the current config, a MAR above `0.55` contributes to yawn detection.
 
 ### D. OpenCV SolvePnP (Head Pose Estimation)
-- **Role:** Computes where the driver is looking (Forward, Left, Right, Down, Up).
+- **Role:** Computes whether the driver is looking forward, up, or down.
 - **Implementation:** Projects 6 core 2D landmarks against an algorithmic 3D skull matrix mathematically using `cv2.solvePnP()`. 
 - **Optimizations Added:** Because non-calibrated webcams can create angle offsets, the model includes a **Dynamic Auto-Calibration Baseline**. It captures the user's resting pose in the first 20 frames, uses circular-angle calibration to avoid `-180/180` wraparound drift, resets calibration after face loss, and applies Exponential Moving Average (EMA) smoothing to stabilize the reported Yaw/Pitch/Roll values.
 
@@ -65,13 +65,12 @@ The HUD can display internal head-pose values to help debug tracking and classif
 
 When enabled, the dashboard shows:
 
-- `HEAD DIR`: combined vertical and horizontal pose label (for example `Forward, Left`)
-- `HORIZONTAL` and `VERTICAL`: the two pose axes shown independently
+- `HEAD DIR`: the current vertical pose label (`Forward`, `Up`, or `Down`)
+- `VERTICAL`: the vertical pose axis shown independently
 - `RAW P/Y/R`: direct Euler values from the pose decomposition
 - `SMTH P/Y/R`: smoothed pose values after EMA stabilization
 - `BASE P/Y/R`: the current forward-facing calibration baseline
 - `CORR P/Y/R`: corrected values used for direction classification
-- `HORIZ TURN`: landmark-based horizontal fallback score used when yaw is weak
 - `CALIBRATE`: warm-up progress for the baseline
 
-This makes it easier to tell whether a head-pose issue comes from landmark tracking, smoothing, calibration, or the final `Forward`/`Up`/`Down`/`Left`/`Right` thresholds.
+This makes it easier to tell whether a head-pose issue comes from landmark tracking, smoothing, calibration, or the final `Forward`/`Up`/`Down` thresholds.

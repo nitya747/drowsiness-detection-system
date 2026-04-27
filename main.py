@@ -78,8 +78,7 @@ def main():
                 'mar': 0.0,
                 'eye_confidence': "n/a",
                 'yawn_confidence': "n/a",
-                'head_pose': "Unknown, Unknown",
-                'horizontal_head_pose': "Unknown",
+                'head_pose': "Unknown",
                 'vertical_head_pose': "Unknown",
                 'head_pose_debug': None,
                 'head_line': None,
@@ -127,7 +126,6 @@ def main():
                 state_info['eye_confidence'] = eye_confidence
                 state_info['yawn_confidence'] = yawn_confidence
                 state_info['head_pose'] = direction
-                state_info['horizontal_head_pose'] = head_pose_debug.get('horizontal_direction', "Forward")
                 state_info['vertical_head_pose'] = head_pose_debug.get('vertical_direction', "Forward")
                 state_info['head_pose_debug'] = head_pose_debug
                 state_info['score'] = score
@@ -170,20 +168,16 @@ def main():
                 # 3. Draw Head Pose Line (from nose tip)
                 nose_tip = landmarks[1]
                 line_len = 50
-                # direction offset mapping
-                dx, dy = 0, 0
-                horizontal_direction = head_pose_debug.get('horizontal_direction', "Forward")
                 vertical_direction = head_pose_debug.get('vertical_direction', "Forward")
 
-                if horizontal_direction == "Left": dx = -line_len
-                elif horizontal_direction == "Right": dx = line_len
+                dy = 0
                 if vertical_direction == "Down": dy = line_len
                 elif vertical_direction == "Up": dy = -line_len
 
-                if horizontal_direction != "Forward" or vertical_direction != "Forward":
+                if vertical_direction != "Forward":
                     state_info['head_line'] = {
                         'start': (int(nose_tip[0]), int(nose_tip[1])),
-                        'end': (int(nose_tip[0] + dx), int(nose_tip[1] + dy)),
+                        'end': (int(nose_tip[0]), int(nose_tip[1] + dy)),
                         'color': bbox_color,
                     }
                 

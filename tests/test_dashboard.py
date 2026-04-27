@@ -39,7 +39,7 @@ class DashboardTests(unittest.TestCase):
 
         rendered = dashboard.draw(frame, state_info)
 
-        self.assertEqual(rendered.shape[1], frame.shape[1] + 360)
+        self.assertEqual(rendered.shape[1], frame.shape[1] + 400)
         self.assertGreaterEqual(rendered.shape[0], frame.shape[0])
 
 
